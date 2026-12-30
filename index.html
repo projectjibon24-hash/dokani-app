@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>দোকানি অ্যাপ</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f4f6f8; color: #111; }
+    header { background: #0f766e; color: #fff; padding: 14px 16px; font-size: 20px; font-weight: bold; }
+    .wrap { padding: 14px; max-width: 720px; margin: auto; }
+    .card { background: #fff; padding: 12px; border-radius: 10px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    input, select, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 15px; }
+    button { background: #0f766e; color: #fff; border: none; font-weight: bold; cursor: pointer; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row button { flex: 1; }
+    .item { border-top: 1px solid #e2e8f0; padding: 10px 0; }
+    .due { color: #b91c1c; font-weight: bold; }
+    .paid { color: #15803d; font-weight: bold; }
+    .small { font-size: 13px; color: #475569; }
+  </style>
+</head>
+<body>
+  <header>দোকানি অ্যাপ (অফলাইন হিসাব)</header>
+  <div class="wrap">
+    <div class="card">
+      <h3>নতুন হিসাব / লেনদেন</h3>
+      <input id="name" placeholder="কাস্টমারের নাম" />
+      <input id="phone" placeholder="মোবাইল নম্বর (যেমন 017XXXXXXXX)" />
+      <input id="amount" type="number" placeholder="টাকার পরিমাণ" />
+      <select id="type">
+        <option value="due">বাকি (কাস্টমার পাবে / বাকি বাড়বে)</option>
+        <option value="paid">জমা (টাকা দিয়েছে / বাকি কমবে)</option>
+      </select>
+      <input id="note" placeholder="নোট (ঐচ্ছিক)" />
+      <button onclick="addEntry()">হিসাব সেভ করুন</button>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <button onclick="exportData()">ব্যাকআপ (JSON)</button>
+        <button onclick="document.getElementById('importFile').click()">রিস্টোর</button>
+        <input id="importFile" type="file" accept=".json" style="display:none" onchange="importData(event)" />
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>কাস্টমার ও লেনদেনের হিস্ট্রি</h3>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = "dokani_app_records_v1";
+    const getData = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+    const saveData = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+
+    function addEntry() {
+      const name = document.getElementById("name").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+      const amount = Number(document.getElementById("amount").value);
+      const type = document.getElementById("type").value;
+      const note = document.getElementById("note").value.trim();
+      if (!name || !amount) return alert("নাম ও টাকার পরিমাণ দিন");
+
+      const data = getData();
+      data.unshift({ id: Date.now(), name, phone, amount, type, note, date: new Date().toLocaleString("bn-BD") });
+      saveData(data);
+      document.getElementById("amount").value = "";
+      document.getElementById("note").value = "";
+      render();
+    }
+
+    function waLink(item) {
+      const cleanPhone = (item.phone || "").replace(/\D/g, "");
+      const msg = encodeURIComponent(`প্রিয় ${item.name}, দোকানি অ্যাপ অনুযায়ী আপনার বকেয়া/হিসাব ${item.amount} টাকা। অনুগ্রহ করে পরিশোধ করবেন।`);
+      return cleanPhone ? `https://wa.me/${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
+    }
+
+    function render() {
+      const data = getData();
+      const balances = {};
+      data.forEach(x => {
+        balances[x.name] = (balances[x.name] || 0) + (x.type === "due" ? x.amount : -x.amount);
+      });
+
+      const el = document.getElementById("list");
+      if (!data.length) { el.innerHTML = "<p class='small'>এখনো কোনো হিসাব নেই।</p>"; return; }
+
+      el.innerHTML = data.map(x => `
+        <div class="item">
+          <div><strong>${x.name}</strong> — <span class="${x.type}">${x.type === "due" ? "বাকি" : "জমা"} ৳${x.amount}</span></div>
+          <div class="small">মোট ব্যালেন্স: ৳${balances[x.name] || 0} | ${x.date}</div>
+          ${x.note ? `<div class="small">নোট: ${x.note}</div>` : ""}
+          <div class="row" style="margin-top:6px;">
+            <a href="${waLink(x)}" target="_blank" style="flex:1;text-decoration:none;">
+              <button type="button">WhatsApp তাগাদা</button>
+            </a>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function exportData() {
+      const blob = new Blob([localStorage.getItem(KEY) || "[]"], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "dokani-backup.json";
+      a.click();
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed)) return alert("সঠিক JSON ফাইল নয়");
+          saveData(parsed);
+          render();
+          alert("ব্যাকআপ রিস্টোর হয়েছে");
+        } catch { alert("ফাইল পড়া যায়নি"); }
+      };
+      reader.readAsText(file);
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+    render();
+  </script>
+</body>
+</html>
