@@ -1,4 +1,4 @@
-const CACHE_NAME = "dokani-app-v1";
+const CACHE_NAME = "dokani-app-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", (e) => {
